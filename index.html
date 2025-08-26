@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inzulínová kalkulačka – Tomáš (PWA)</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0ea5e9">
+  <style>
+    :root{
+      --bg:#f7f8fb; --card:#ffffff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --accent:#e2f3ff; --accent2:#fff9c2; --warn:#ef4444; --ok:#16a34a;
+    }
+    html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;}
+    .wrap{max-width:1000px;margin:0 auto;padding:20px;}
+    h1{font-size:clamp(20px,3vw,28px);margin:6px 0 2px;}
+    p.sub{color:var(--muted);margin:0 0 14px;}
+    .grid{display:grid;gap:16px;grid-template-columns:1fr;}
+    @media (min-width: 900px){ .grid{ grid-template-columns: 1fr 1fr; } }
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 16px 18px;box-shadow:0 4px 10px rgba(0,0,0,.03);}
+    .title{font-weight:600;margin:2px 0 12px 0;}
+    label{font-size:13px;color:var(--muted);display:block;margin:10px 0 6px;}
+    input,select,button{font-size:16px}
+    input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;outline:none;background:#fff}
+    input:focus,select:focus{border-color:#94a3b8;box-shadow:0 0 0 3px #e2e8f0;}
+    .invalid{border-color:var(--warn) !important; box-shadow:0 0 0 3px rgba(239,68,68,.2) !important;}
+    .valid{border-color:var(--ok) !important;}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+    .btn{border:1px solid var(--line);background:#fff;border-radius:12px;padding:8px 12px;cursor:pointer}
+    .btn:hover{background:#f8fafc}
+    .btn.primary{background:#0ea5e9;color:#fff;border-color:#0ea5e9}
+    .btn.primary:hover{filter:brightness(0.95)}
+    .result-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:10px}
+    .result{display:flex;align-items:center;justify-content:space-between;border:1px dashed var(--line);border-radius:14px;padding:12px 14px;background:var(--accent)}
+    .result.total{border-style:solid;background:var(--accent2)}
+    .result .label{font-size:14px;color:#0b3b64}
+    .result .value{font-variation-settings:'wght' 650;font-weight:700;font-size:24px}
+    .muted{color:var(--muted);font-size:13px}
+    .table{width:100%;border-collapse:collapse;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+    .table th,.table td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;font-size:14px;vertical-align:top}
+    .table th{background:#f1f5f9;font-weight:600;color:#0b3b64}
+    .th-desc{display:block;font-weight:400;color:#64748b;font-size:12px;line-height:1.25;margin-top:2px}
+    .small{font-size:12px;color:#6b7280}
+    .footer{margin-top:16px;font-size:12px;color:#6b7280}
+    .chips{margin-top:8px}
+    .chip{display:inline-block;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;margin-right:6px;margin-bottom:6px;cursor:pointer}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .right{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .nowrap{white-space:nowrap}
+    .hint{font-size:12px;color:#6b7280;margin-top:4px}
+    .warn{color:var(--warn);font-weight:600}
+    .msg{font-size:12px;margin-top:4px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Inzulínová kalkulačka (Tomáš) – PWA</h1>
+    <p class="sub">Actrapid na jídlo • NovoRapid na korekce • Tresiba 5 j./24&nbsp;h</p>
+
+    <div class="grid">
+      <div class="card">
+        <div class="title">Vstupy</div>
+        <label>Čas dne</label>
+        <select id="period">
+          <option>Ráno</option>
+          <option>Poledne</option>
+          <option>Večer</option>
+        </select>
+
+        <label>Sacharidy (g)</label>
+        <input id="carbs" inputmode="decimal" placeholder="např. 30" value="30" title="Povoleno 0–300 g">
+        <div id="msg-carbs" class="msg"></div>
+        <div class="hint">Povoleno <b>0–300 g</b>.</div>
+
+        <label>Aktuální glykémie (mmol/l)</label>
+        <input id="bg" inputmode="decimal" placeholder="např. 10" value="10" title="Povoleno 2–30 mmol/l">
+        <div id="msg-bg" class="msg"></div>
+        <div class="hint">Povoleno <b>2–30 mmol/l</b>.</div>
+
+        <div class="row">
+          <div>
+            <label>Cílová glykémie (mmol/l)</label>
+            <input id="target" inputmode="decimal" placeholder="např. 6" value="6" title="Povoleno 3–12 mmol/l">
+            <div id="msg-target" class="msg"></div>
+            <div class="hint">Povoleno <b>3–12 mmol/l</b>.</div>
+          </div>
+          <div>
+            <label>Zaokrouhlení (j.)</label>
+            <input id="round" inputmode="decimal" value="0.1" title="Povoleno 0,05–1,0 j.">
+            <div id="msg-round" class="msg"></div>
+            <div class="hint">Povoleno <b>0,05–1,0 j.</b></div>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+          <input type="checkbox" id="clamp" style="width:auto">
+          <label for="clamp" style="margin:0;">Nedovolit zápornou korekci</label>
+        </div>
+
+        <div class="chips" style="margin-top:8px">
+          <span class="chip" data-quick="10">+10 g</span>
+          <span class="chip" data-quick="20">+20 g</span>
+          <span class="chip" data-quick="-10">−10 g</span>
+          <span class="chip" data-quick="-20">−20 g</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="title">Profil ICR/ISF</div>
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Čas dne</th>
+              <th>
+                ICR (g / 1 j.)
+                <span class="th-desc">Insulin–Carbohydrate Ratio: kolik gramů sacharidů pokryje 1 jednotka inzulínu.</span>
+                <span class="th-desc">Povoleno <b>3–30 g/1 j.</b></span>
+              </th>
+              <th>
+                ISF (mmol/l / 1 j.)
+                <span class="th-desc">Insulin Sensitivity Factor: o kolik mmol/l sníží 1 jednotka inzulínu glykémii.</span>
+                <span class="th-desc">Povoleno <b>0,5–10 mmol/l/1 j.</b></span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Ráno</td>
+              <td><input id="icr-rano" value="5" title="Povoleno 3–30"><div id="msg-icr-r" class="msg"></div></td>
+              <td><input id="isf-rano" value="3" title="Povoleno 0,5–10"><div id="msg-isf-r" class="msg"></div></td>
+            </tr>
+            <tr>
+              <td>Poledne</td>
+              <td><input id="icr-poledne" value="6" title="Povoleno 3–30"><div id="msg-icr-p" class="msg"></div></td>
+              <td><input id="isf-poledne" value="4" title="Povoleno 0,5–10"><div id="msg-isf-p" class="msg"></div></td>
+            </tr>
+            <tr>
+              <td>Večer</td>
+              <td><input id="icr-vecer" value="6.7" title="Povoleno 3–30"><div id="msg-icr-v" class="msg"></div></td>
+              <td><input id="isf-vecer" value="4.5" title="Povoleno 0,5–10"><div id="msg-isf-v" class="msg"></div></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="small">Mimo rozsah? Pole se <b>ořízne</b> na povolené minimum/maximum a označí červeně.</p>
+      </div>
+    </div>
+
+    <div class="result-card" style="margin-top:16px">
+      <div class="result">
+        <div class="label">Bolus na sacharidy</div>
+        <div class="value"><span id="bolus">0.0</span> j.</div>
+      </div>
+      <div class="result">
+        <div class="label">Korekční dávka</div>
+        <div class="value"><span id="corr">0.0</span> j.</div>
+      </div>
+      <div class="result total">
+        <div class="label">Celková dávka</div>
+        <div class="value"><span id="total">0.0</span> j.</div>
+      </div>
+      <div class="muted">Nezaokrouhlené: <span id="raw"></span></div>
+      <div class="toolbar">
+        <button class="btn primary" id="saveBtn">Uložit do deníčku</button>
+        <div class="right">
+          <button class="btn" id="exportBtn">Export CSV</button>
+          <button class="btn" id="clearBtn">Smazat vše</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="title">Deníček</div>
+      <table class="table" id="logTable">
+        <thead>
+          <tr>
+            <th>Datum & čas</th>
+            <th>Čas dne</th>
+            <th class="nowrap">CH (g)</th>
+            <th class="nowrap">BG (mmol/l)</th>
+            <th class="nowrap">Cíl (mmol/l)</th>
+            <th>Bolus (j.)</th>
+            <th>Korekce (j.)</th>
+            <th>Celkem (j.)</th>
+          </tr>
+        </thead>
+        <tbody id="logBody"><tr><td colspan="8" class="small">Zatím žádné záznamy.</td></tr></tbody>
+      </table>
+      <p class="small">Záznamy se ukládají jen do vašeho prohlížeče (localStorage) a můžete je kdykoli smazat.</p>
+    </div>
+
+    <div class="footer">
+      ⚠️ Pomůcka je orientační, nejedná se o zdravotnické zařízení. Dávkování vždy přizpůsob aktuální situaci a konzultuj s diabetologem.
+    </div>
+  </div>
+
+<script>
+(function(){
+  // PWA register
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js');
+    });
+  }
+
+  const $ = (id)=>document.getElementById(id);
+  const parse = (v)=>{ if(typeof v!=='string') v=String(v); v=v.replace(',', '.'); const n=parseFloat(v); return isFinite(n)?n:0; };
+  const clamp = (x, lo, hi)=> Math.min(Math.max(x, lo), hi);
+  const fmt = (n, d=1)=> (Math.round(n*10**d)/10**d).toFixed(d);
+  const roundTo = (x, step)=> step>0 ? Math.round(x/step)*step : x;
+  const LOG_KEY = 'insulin_log_tomas_pwa';
+  const STATE_KEY = 'insulin_state_tomas_pwa';
+
+  const LIMITS = {
+    carbs: {min:0, max:300, label:'0–300 g'},
+    bg: {min:2, max:30, label:'2–30 mmol/l'},
+    target: {min:3, max:12, label:'3–12 mmol/l'},
+    round: {min:0.05, max:1.0, label:'0,05–1,0 j.'},
+    icr: {min:3, max:30, label:'3–30 g/1 j.'},
+    isf: {min:0.5, max:10, label:'0,5–10 mmol/l/1 j.'},
+  };
+
+  const els = {
+    period: $('period'),
+    carbs: $('carbs'), msgCarbs: $('msg-carbs'),
+    bg: $('bg'), msgBg: $('msg-bg'),
+    target: $('target'), msgTarget: $('msg-target'),
+    round: $('round'), msgRound: $('msg-round'),
+    icrR: $('icr-rano'), isfR: $('isf-rano'), msgIcrR: $('msg-icr-r'), msgIsfR: $('msg-isf-r'),
+    icrP: $('icr-poledne'), isfP: $('isf-poledne'), msgIcrP: $('msg-icr-p'), msgIsfP: $('msg-isf-p'),
+    icrV: $('icr-vecer'), isfV: $('isf-vecer'), msgIcrV: $('msg-icr-v'), msgIsfV: $('msg-isf-v'),
+    bolus: $('bolus'), corr: $('corr'), total: $('total'), raw: $('raw'),
+    saveBtn: $('saveBtn'), exportBtn: $('exportBtn'), clearBtn: $('clearBtn'),
+    logBody: $('logBody'),
+    clamp: $('clamp'),
+  };
+
+  function setValidity(el, msgEl, ok, message){
+    if (ok){
+      el.classList.remove('invalid');
+      if (message){ msgEl.textContent = message; msgEl.className = 'msg'; }
+      else msgEl.textContent = '';
+    } else {
+      el.classList.add('invalid');
+      msgEl.textContent = message || 'Hodnota mimo povolený rozsah.';
+      msgEl.className = 'msg warn';
+    }
+  }
+
+  function sanitize(el, min, max, msgEl, label){
+    const raw = parse(el.value);
+    const clamped = clamp(raw, min, max);
+    const ok = raw === clamped;
+    if (!ok) el.value = String(clamped);
+    setValidity(el, msgEl, ok, ok ? '' : `Upraveno na povolený rozsah ${label}.`);
+    return clamped;
+  }
+
+  function sanitizeAll(){
+    sanitize(els.carbs, LIMITS.carbs.min, LIMITS.carbs.max, els.msgCarbs, LIMITS.carbs.label);
+    sanitize(els.bg, LIMITS.bg.min, LIMITS.bg.max, els.msgBg, LIMITS.bg.label);
+    sanitize(els.target, LIMITS.target.min, LIMITS.target.max, els.msgTarget, LIMITS.target.label);
+    sanitize(els.round, LIMITS.round.min, LIMITS.round.max, els.msgRound, LIMITS.round.label);
+    sanitize(els.icrR, LIMITS.icr.min, LIMITS.icr.max, els.msgIcrR, LIMITS.icr.label);
+    sanitize(els.isfR, LIMITS.isf.min, LIMITS.isf.max, els.msgIsfR, LIMITS.isf.label);
+    sanitize(els.icrP, LIMITS.icr.min, LIMITS.icr.max, els.msgIcrP, LIMITS.icr.label);
+    sanitize(els.isfP, LIMITS.isf.min, LIMITS.isf.max, els.msgIsfP, LIMITS.isf.label);
+    sanitize(els.icrV, LIMITS.icr.min, LIMITS.icr.max, els.msgIcrV, LIMITS.icr.label);
+    sanitize(els.isfV, LIMITS.isf.min, LIMITS.isf.max, els.msgIsfV, LIMITS.isf.label);
+  }
+
+  function loadState(){
+    try{
+      const s = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
+      if (s){
+        els.period.value = s.period || 'Ráno';
+        els.carbs.value = s.carbs ?? '30';
+        els.bg.value = s.bg ?? '10';
+        els.target.value = s.target ?? '6';
+        els.round.value = s.round ?? '0.1';
+        els.clamp.checked = !!s.clamp;
+      }
+    }catch(e){}
+  }
+  function saveState(){
+    localStorage.setItem(STATE_KEY, JSON.stringify({
+      period: els.period.value,
+      carbs: els.carbs.value,
+      bg: els.bg.value,
+      target: els.target.value,
+      round: els.round.value,
+      clamp: els.clamp.checked,
+    }));
+  }
+
+  function profile(){
+    return {
+      'Ráno':   { icr: parse(els.icrR.value), isf: parse(els.isfR.value) },
+      'Poledne':{ icr: parse(els.icrP.value), isf: parse(els.isfP.value) },
+      'Večer':  { icr: parse(els.icrV.value), isf: parse(els.isfV.value) },
+    };
+  }
+
+  function compute(){
+    sanitizeAll();
+    const prof = profile();
+    const p = els.period.value;
+    const icr = Math.max(prof[p].icr, 0.00001);
+    const isf = Math.max(prof[p].isf, 0.00001);
+    const carbs = parse(els.carbs.value);
+    const bg = parse(els.bg.value);
+    const target = parse(els.target.value);
+    const step = Math.max(parse(els.round.value), 0.05);
+    const clampNeg = els.clamp.checked;
+
+    let bolus = carbs / icr;
+    let correction = (bg - target) / isf;
+    if (clampNeg && correction < 0) correction = 0;
+    const total = bolus + correction;
+
+    els.bolus.textContent = fmt(roundTo(bolus, step));
+    els.corr.textContent  = fmt(roundTo(correction, step));
+    els.total.textContent = fmt(roundTo(total, step));
+    els.raw.textContent   = `bolus ${fmt(bolus,2)} j., korekce ${fmt(correction,2)} j., celkem ${fmt(total,2)} j.`;
+
+    saveState();
+    return { p, carbs, bg, target, bolus, correction, total, step };
+  }
+
+  function loadLog(){ return JSON.parse(localStorage.getItem(LOG_KEY)||'[]'); }
+  function saveLog(arr){ localStorage.setItem(LOG_KEY, JSON.stringify(arr)); }
+
+  function renderLog(){
+    const arr = loadLog();
+    els.logBody.innerHTML = '';
+    if (!arr.length){
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 8; td.className='small'; td.textContent = 'Zatím žádné záznamy.';
+      tr.appendChild(td);
+      els.logBody.appendChild(tr);
+      return;
+    }
+    for (const item of arr){
+      const tr = document.createElement('tr');
+      const cells = [
+        item.time,
+        item.period,
+        (item.carbs).toFixed(1),
+        (item.bg).toFixed(1),
+        (item.target).toFixed(1),
+        (item.bolusRounded).toFixed(1),
+        (item.correctionRounded).toFixed(1),
+        (item.totalRounded).toFixed(1),
+      ];
+      for (const c of cells){
+        const td = document.createElement('td'); td.textContent = c; tr.appendChild(td);
+      }
+      els.logBody.appendChild(tr);
+    }
+  }
+
+  function toCSV(arr){
+    const header = ['datetime','period','carbs_g','bg_mmol_l','target_mmol_l','bolus_units','correction_units','total_units'];
+    const rows = arr.map(it => [
+      it.time, it.period,
+      it.carbs, it.bg, it.target,
+      it.bolusRounded, it.correctionRounded, it.totalRounded
+    ]);
+    const all = [header, ...rows];
+    return all.map(r => r.map(v => String(v).replace(/"/g,'""')).map(v => `"${v}"`).join(',')).join('\\n');
+  }
+
+  // Events
+  document.querySelectorAll('input,select').forEach(el => el.addEventListener('input', compute));
+  document.querySelectorAll('[data-quick]').forEach(chip=>{
+    chip.addEventListener('click', ()=>{
+      const delta = parse(chip.getAttribute('data-quick'));
+      els.carbs.value = String(parse(els.carbs.value) + delta);
+      compute();
+    });
+  });
+
+  // Buttons
+  document.getElementById('saveBtn').addEventListener('click', ()=>{
+    const calc = compute();
+    const step = calc.step;
+    const rTo = (x)=> step>0 ? Math.round(x/step)*step : x;
+    const entry = {
+      time: new Date().toLocaleString('cs-CZ'),
+      period: calc.p,
+      carbs: calc.carbs,
+      bg: calc.bg,
+      target: calc.target,
+      bolusRounded: rTo(calc.bolus),
+      correctionRounded: rTo(calc.correction),
+      totalRounded: rTo(calc.total),
+    };
+    const arr = loadLog();
+    arr.unshift(entry);
+    saveLog(arr);
+    renderLog();
+  });
+
+  document.getElementById('exportBtn').addEventListener('click', ()=>{
+    const arr = loadLog();
+    if (!arr.length){ alert('Žádné záznamy k exportu.'); return; }
+    const csv = toCSV(arr);
+    const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'inzulin_denix.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById('clearBtn').addEventListener('click', ()=>{
+    if (confirm('Opravdu smazat všechny záznamy v deníčku?')){
+      saveLog([]);
+      renderLog();
+    }
+  });
+
+  // Init
+  loadState();
+  compute();
+  renderLog();
+})();
+</script>
+</body>
+</html>
